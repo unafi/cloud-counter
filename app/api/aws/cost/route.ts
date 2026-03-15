@@ -1,6 +1,8 @@
 import { CostExplorerClient, GetCostAndUsageCommand, Granularity } from "@aws-sdk/client-cost-explorer";
 import { NextResponse, NextRequest } from "next/server";
 import { getCache, setCache } from "@/lib/file-cache";
+import { getAwsBillingRegion } from "@/lib/cloud-config";
+import { getConfig } from "@/lib/config";
 
 export async function GET(request: NextRequest) {
     const searchParams = request.nextUrl.searchParams;
@@ -29,9 +31,9 @@ export async function GET(request: NextRequest) {
 
     // 2. リアルAPIフェッチ (refresh=true)
     try {
-        const accessKeyId = process.env.AWS_ACCESS_KEY_ID;
-        const secretAccessKey = process.env.AWS_SECRET_ACCESS_KEY;
-        const region = process.env.AWS_REGION || "us-east-1";
+        const accessKeyId = getConfig("AWS_ACCESS_KEY_ID");
+        const secretAccessKey = getConfig("AWS_SECRET_ACCESS_KEY");
+        const region = getAwsBillingRegion();
 
         if (!accessKeyId || !secretAccessKey) {
             // ローカル開発用: 環境変数が設定されていない場合はモックデータを返すか、エラーを返す

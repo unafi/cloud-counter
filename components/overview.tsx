@@ -2,43 +2,24 @@
 
 import { useEffect, useState } from "react";
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from "recharts";
-import { AlertCircle, TrendingUp, Loader2 } from "lucide-react";
-import { AWS_FREE_TIER_LIMITS, AZURE_FREE_TIER_LIMITS, GCP_FREE_TIER_LIMITS, FreeTierLimit } from "@/lib/free-tier-limits";
+import { TrendingUp, Loader2 } from "lucide-react";
 import ResourceInventory from "@/components/resource-inventory";
 import { RegionDiscoveryButton } from "@/components/region-discovery-button";
+import FreeTierTracker from "@/components/free-tier-tracker";
+import { calculateFreeTierWarnings, CloudCostResponse, FreeTierStatus } from "@/lib/free-tier-tracker";
 
 // 簡易通貨レート (プロトタイプ用)
 const USD_TO_JPY = 150;
 
-type ServiceUsage = {
-    service_name: string;
-    region: string;
-    cost: string; // API returns string
-    usage: string;
-    cost_unit: string;
-    usage_unit: string;
-};
-
-type CloudCostResponse = {
-    total: number;
-    currency: string;
-    details: ServiceUsage[];
-    message?: string;
-    period?: { start: string, end: string };
-};
-
-type FreeTierStatus = {
-    service: string;
-    provider: "AWS" | "Azure" | "GCP";
-    limit: string;
-    used: string;
-    percentage: number;
-    usageUnit: string;
+type PieDataItem = {
+    name: string;
+    value: number;
+    color: string;
 };
 
 export default function Overview() {
     const [totalCost, setTotalCost] = useState(0);
-    const [pieData, setPieData] = useState<any[]>([]);
+    const [pieData, setPieData] = useState<PieDataItem[]>([]);
     const [warnings, setWarnings] = useState<FreeTierStatus[]>([]);
     const [loading, setLoading] = useState(true);
     const [updating, setUpdating] = useState(false);
@@ -80,42 +61,11 @@ export default function Overview() {
             ].filter(d => d.value > 0));
 
             // 2. 無料枠計算
-            const calculatedWarnings: FreeTierStatus[] = [];
-
-            // Helper to check limits
-            const checkLimits = (provider: "AWS" | "Azure" | "GCP", items: ServiceUsage[], limits: FreeTierLimit[]) => {
-                items?.forEach(item => {
-                    const limitDef = limits.find(l => item.service_name.includes(l.serviceName) || l.serviceName.includes(item.service_name));
-
-                    if (limitDef) {
-                        const usageVal = parseFloat(item.usage);
-                        const limitVal = limitDef.limit;
-
-                        let percentage = 0;
-                        if (limitVal > 0) {
-                            percentage = Math.min(Math.round((usageVal / limitVal) * 100), 100);
-                        }
-
-                        if (percentage > 0 || usageVal > 0) {
-                            calculatedWarnings.push({
-                                service: item.service_name,
-                                provider,
-                                limit: `${limitVal.toLocaleString()} ${limitDef.unit}`,
-                                used: usageVal.toLocaleString(),
-                                percentage,
-                                usageUnit: limitDef.unit
-                            });
-                        }
-                    }
-                });
-            };
-
-            checkLimits("AWS", awsRes.details || [], AWS_FREE_TIER_LIMITS);
-            checkLimits("Azure", azureRes.details || [], AZURE_FREE_TIER_LIMITS);
-            checkLimits("GCP", gcpRes.details || [], GCP_FREE_TIER_LIMITS);
-
-            calculatedWarnings.sort((a, b) => b.percentage - a.percentage);
-            setWarnings(calculatedWarnings);
+            setWarnings(calculateFreeTierWarnings({
+                aws: awsRes,
+                azure: azureRes,
+                gcp: gcpRes,
+            }));
 
         } catch (e) {
             console.error("Failed to fetch cloud data", e);
@@ -224,54 +174,7 @@ export default function Overview() {
             </div>
 
             {/* Free Tier Warnings */}
-            <div>
-                <h3 className="text-lg font-semibold text-slate-900 mb-4 flex items-center">
-                    <AlertCircle className="w-5 h-5 mr-2 text-orange-500" />
-                    無料枠アラート / 使用状況
-                </h3>
-
-                {warnings.length === 0 ? (
-                    <div className="bg-slate-50 rounded-xl p-8 text-center text-slate-500 mb-8">
-                        現在、無料枠の対象となる主なサービスの利用は検知されていません。
-                    </div>
-                ) : (
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-8">
-                        {warnings.map((warn, i) => (
-                            <div key={i} className={`bg-white rounded-xl p-5 shadow-sm border border-l-4 transition-all ${warn.percentage >= 85 ? 'border-l-orange-500' : 'border-slate-100'}`}>
-                                <div className="flex justify-between items-start mb-3">
-                                    <div className="flex items-center">
-                                        <span className={`px-2 py-1 rounded text-xs font-bold mr-2 ${warn.provider === 'AWS' ? 'bg-orange-100 text-orange-700' :
-                                            warn.provider === 'Azure' ? 'bg-blue-100 text-blue-700' :
-                                                'bg-green-100 text-green-700'
-                                            }`}>
-                                            {warn.provider}
-                                        </span>
-                                        <h4 className="font-semibold text-slate-900 truncate max-w-[150px]" title={warn.service}>{warn.service}</h4>
-                                    </div>
-                                    {warn.percentage >= 80 && (
-                                        <span className="text-xs font-medium text-orange-600 bg-orange-50 px-2 py-1 rounded-full">
-                                            Limit Near
-                                        </span>
-                                    )}
-                                </div>
-
-                                <div className="mb-2 flex justify-between text-sm text-slate-500">
-                                    <span>{warn.used} / {warn.limit}</span>
-                                    <span className="font-bold">{warn.percentage}%</span>
-                                </div>
-                                <div className="w-full bg-slate-100 rounded-full h-2 overflow-hidden">
-                                    <div
-                                        className={`h-2 rounded-full transition-all duration-1000 ${warn.percentage >= 90 ? 'bg-red-500' :
-                                            warn.percentage >= 70 ? 'bg-orange-400' : 'bg-blue-400'
-                                            }`}
-                                        style={{ width: `${Math.min(warn.percentage, 100)}%` }}
-                                    ></div>
-                                </div>
-                            </div>
-                        ))}
-                    </div>
-                )}
-            </div>
+            <FreeTierTracker warnings={warnings} />
 
             {/* Resource Inventory */}
             <ResourceInventory />

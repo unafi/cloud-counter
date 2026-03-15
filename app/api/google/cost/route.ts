@@ -1,7 +1,7 @@
 import { CloudBillingClient } from "@google-cloud/billing";
 import { NextResponse, NextRequest } from "next/server";
-import path from "path";
 import { getCache, setCache } from "@/lib/file-cache";
+import { getGoogleCredentialsPath } from "@/lib/cloud-config";
 
 export async function GET(request: NextRequest) {
     const searchParams = request.nextUrl.searchParams;
@@ -23,18 +23,17 @@ export async function GET(request: NextRequest) {
     }
 
     try {
-        // Windows環境での相対パス問題を解決するため、明示的に絶対パスに変換する
-        let keyFilename = process.env.GOOGLE_APPLICATION_CREDENTIALS;
+        const { keyFilename, isConfigured } = getGoogleCredentialsPath();
 
-        if (keyFilename) {
-            // "./" や ".\" で始まる場合、またはファイル名のみの場合を考慮し、絶対パス化
-            if (!path.isAbsolute(keyFilename)) {
-                keyFilename = path.resolve(process.cwd(), keyFilename);
-            }
+        if (!isConfigured || !keyFilename) {
+            return NextResponse.json({
+                total: 0,
+                currency: "JPY",
+                details: [],
+                message: "Google Cloud is not configured. Skipping GCP cost fetch.",
+                _source: "disabled"
+            });
         }
-
-        // デバッグ用: パスが正しく解決されているか確認
-        // console.log("GCP Key Path:", keyFilename);
 
         const client = new CloudBillingClient({ keyFilename });
 

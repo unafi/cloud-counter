@@ -32,9 +32,15 @@ yarn-error.log*
 
 # env files (can opt-in for committing if needed)
 .env*
+.env.local.backup.*
 
 # Google Cloud Service Account credentials
 *.json
+
+# runtime cache files
+!data/
+!data/.gitkeep
+data/*.json
 
 # vercel
 .vercel

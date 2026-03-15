@@ -2,6 +2,7 @@ import { ConsumptionManagementClient } from "@azure/arm-consumption";
 import { ClientSecretCredential } from "@azure/identity";
 import { NextResponse, NextRequest } from "next/server";
 import { getCache, setCache } from "@/lib/file-cache";
+import { getAzureCredentials } from "@/lib/cloud-config";
 
 export async function GET(request: NextRequest) {
     const searchParams = request.nextUrl.searchParams;
@@ -22,16 +23,16 @@ export async function GET(request: NextRequest) {
     }
 
     try {
-        const tenantId = process.env.AZURE_TENANT_ID;
-        const clientId = process.env.AZURE_CLIENT_ID;
-        const clientSecret = process.env.AZURE_CLIENT_SECRET;
-        const subscriptionId = process.env.AZURE_SUBSCRIPTION_ID;
+        const { tenantId, clientId, clientSecret, subscriptionId, isConfigured } = getAzureCredentials();
 
-        if (!tenantId || !clientId || !clientSecret || !subscriptionId) {
-            return NextResponse.json(
-                { error: "Azure credentials not found in env" },
-                { status: 400 }
-            );
+        if (!isConfigured || !tenantId || !clientId || !clientSecret || !subscriptionId) {
+            return NextResponse.json({
+                total: 0,
+                currency: "JPY",
+                details: [],
+                message: "Azure is not configured. Skipping Azure cost fetch.",
+                _source: "disabled"
+            });
         }
 
         const credential = new ClientSecretCredential(

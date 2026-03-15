@@ -1,7 +1,7 @@
 import { InstancesClient } from "@google-cloud/compute";
 import { NextResponse, NextRequest } from "next/server";
-import path from "path";
 import { getCache, setCache } from "@/lib/file-cache";
+import { getGoogleCredentialsPath } from "@/lib/cloud-config";
 
 export async function GET(request: NextRequest) {
     const searchParams = request.nextUrl.searchParams;
@@ -20,10 +20,14 @@ export async function GET(request: NextRequest) {
     }
 
     try {
-        let keyFilename = process.env.GOOGLE_APPLICATION_CREDENTIALS;
+        const { keyFilename, isConfigured } = getGoogleCredentialsPath();
 
-        if (keyFilename && !path.isAbsolute(keyFilename)) {
-            keyFilename = path.resolve(process.cwd(), keyFilename);
+        if (!isConfigured || !keyFilename) {
+            return NextResponse.json({
+                resources: [],
+                message: "Google Cloud is not configured. Skipping GCP resource fetch.",
+                _source: "disabled"
+            });
         }
 
         const client = new InstancesClient({ keyFilename });
